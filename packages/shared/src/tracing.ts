@@ -101,6 +101,24 @@ export async function initTracing(serviceName: string): Promise<void> {
 
 // ─── Trace Context Injection/Extraction ─────────────────────────────────
 
+/** Case-insensitive getter for W3C headers */
+const caseInsensitiveGetter = {
+  keys: (carrier: Record<string, unknown>) => {
+    return Object.keys(carrier).map((k) => k.toLowerCase());
+  },
+  get: (carrier: Record<string, unknown>, key: string) => {
+    const lowerKey = key.toLowerCase();
+    for (const [k, v] of Object.entries(carrier)) {
+      if (k.toLowerCase() === lowerKey) {
+        if (typeof v === "string") return v;
+        if (Array.isArray(v) && v.length > 0 && typeof v[0] === "string")
+          return v[0];
+      }
+    }
+    return undefined;
+  },
+};
+
 export function injectTraceContext(carrier: Record<string, string>): void {
   if (!_propagator) {
     throw new Error("Tracer provider not initialized. Call initTracing() first.");
@@ -114,7 +132,12 @@ export function extractTraceContext(
   if (!_propagator) {
     throw new Error("Tracer provider not initialized. Call initTracing() first.");
   }
-  return _propagator.extract(otelContext.active(), carrier, defaultTextMapGetter);
+  // Normalize carrier to lowercase keys for case-insensitive matching
+  const normalizedCarrier: Record<string, string | string[] | undefined> = {};
+  for (const [key, value] of Object.entries(carrier)) {
+    normalizedCarrier[key.toLowerCase()] = value;
+  }
+  return _propagator.extract(otelContext.active(), normalizedCarrier, caseInsensitiveGetter);
 }
 
 export function getActiveSpan(): Span | undefined {

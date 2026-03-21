@@ -97,14 +97,21 @@ export async function subscribe<T extends z.ZodTypeAny>(
         const raw = JSON.parse(message.value.toString());
         const event = schema.parse(raw);
 
-        // Extract trace context from message headers
-        const headerRecord: Record<string, string> = {};
+        // Extract trace context from message headers (with safe decoding)
+        const headerRecord: Record<string, string | string[] | undefined> = {};
         if (message.headers) {
           Object.entries(message.headers).forEach(([key, value]) => {
-            if (value instanceof Buffer) {
-              headerRecord[key] = value.toString("utf-8");
-            } else if (typeof value === "string") {
-              headerRecord[key] = value;
+            try {
+              if (value instanceof Buffer) {
+                headerRecord[key] = value.toString("utf-8");
+              } else if (typeof value === "string") {
+                headerRecord[key] = value;
+              }
+            } catch (err) {
+              console.warn(
+                `[kafka] Failed to decode header '${key}':`,
+                err
+              );
             }
           });
         }
