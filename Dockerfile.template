@@ -1,0 +1,22 @@
+# TeraFab Coordination Layer — service Dockerfile template
+# Copy this to packages/<service>/Dockerfile and adjust PACKAGE_NAME
+
+FROM node:20-alpine AS builder
+WORKDIR /app
+COPY package.json turbo.json tsconfig.base.json ./
+COPY packages/shared ./packages/shared
+COPY packages/<PACKAGE_NAME> ./packages/<PACKAGE_NAME>
+RUN npm install --workspaces
+RUN npm run build --workspace=packages/shared
+RUN npm run build --workspace=packages/<PACKAGE_NAME>
+
+FROM node:20-alpine AS runtime
+WORKDIR /app
+COPY --from=builder /app/packages/shared/dist ./packages/shared/dist
+COPY --from=builder /app/packages/shared/package.json ./packages/shared/
+COPY --from=builder /app/packages/<PACKAGE_NAME>/dist ./packages/<PACKAGE_NAME>/dist
+COPY --from=builder /app/packages/<PACKAGE_NAME>/package.json ./packages/<PACKAGE_NAME>/
+COPY --from=builder /app/node_modules ./node_modules
+
+EXPOSE 400X
+CMD ["node", "packages/<PACKAGE_NAME>/dist/index.js"]

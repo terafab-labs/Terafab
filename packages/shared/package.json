@@ -1,0 +1,19 @@
+{
+  "name": "@tcl/shared",
+  "version": "1.0.0",
+  "description": "TeraFab Coordination Layer — shared event schemas, Kafka helpers, topic registry",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "scripts": {
+    "build": "tsc",
+    "dev": "tsc --watch"
+  },
+  "dependencies": {
+    "kafkajs": "^2.2.4",
+    "zod": "^3.22.0",
+    "uuid": "^9.0.0"
+  },
+  "devDependencies": {
+    "typescript": "^5.4.0"
+  }
+}

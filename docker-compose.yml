@@ -1,0 +1,166 @@
+name: tcl
+
+# TeraFab Coordination Layer — local development stack
+# Starts: Kafka, Zookeeper, 6x PostgreSQL databases, Redis, and all 7 services
+
+services:
+
+  # ── Kafka ────────────────────────────────────────────────────────────────
+  zookeeper:
+    image: confluentinc/cp-zookeeper:7.6.0
+    environment:
+      ZOOKEEPER_CLIENT_PORT: 2181
+    ports: ["2181:2181"]
+    volumes: [zk-data:/var/lib/zookeeper/data]
+
+  kafka:
+    image: confluentinc/cp-kafka:7.6.0
+    depends_on: [zookeeper]
+    ports: ["9092:9092"]
+    environment:
+      KAFKA_BROKER_ID: 1
+      KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:29092,PLAINTEXT_HOST://localhost:9092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
+    volumes: [kafka-data:/var/lib/kafka/data]
+
+  kafka-ui:
+    image: provectuslabs/kafka-ui:latest
+    depends_on: [kafka]
+    ports: ["8080:8080"]
+    environment:
+      KAFKA_CLUSTERS_0_NAME: tcl-local
+      KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka:29092
+
+  # ── Redis ─────────────────────────────────────────────────────────────────
+  redis:
+    image: redis:7-alpine
+    ports: ["6379:6379"]
+    volumes: [redis-data:/data]
+
+  # ── Per-layer PostgreSQL databases ────────────────────────────────────────
+  postgres-l1:
+    image: timescale/timescaledb:latest-pg16
+    environment: { POSTGRES_USER: tcl, POSTGRES_PASSWORD: tcl, POSTGRES_DB: l1_infrastructure }
+    ports: ["5431:5432"]
+    volumes: [pg-l1:/var/lib/postgresql/data]
+
+  postgres-l2:
+    image: postgres:16-alpine
+    environment: { POSTGRES_USER: tcl, POSTGRES_PASSWORD: tcl, POSTGRES_DB: l2_design }
+    ports: ["5432:5432"]
+    volumes: [pg-l2:/var/lib/postgresql/data]
+
+  postgres-l3:
+    image: timescale/timescaledb:latest-pg16
+    environment: { POSTGRES_USER: tcl, POSTGRES_PASSWORD: tcl, POSTGRES_DB: l3_fabrication }
+    ports: ["5433:5432"]
+    volumes: [pg-l3:/var/lib/postgresql/data]
+
+  postgres-l4:
+    image: timescale/timescaledb:latest-pg16
+    environment: { POSTGRES_USER: tcl, POSTGRES_PASSWORD: tcl, POSTGRES_DB: l4_packaging }
+    ports: ["5434:5432"]
+    volumes: [pg-l4:/var/lib/postgresql/data]
+
+  postgres-l5:
+    image: postgres:16-alpine
+    environment: { POSTGRES_USER: tcl, POSTGRES_PASSWORD: tcl, POSTGRES_DB: l5_testing }
+    ports: ["5435:5432"]
+    volumes: [pg-l5:/var/lib/postgresql/data]
+
+  postgres-l6:
+    image: timescale/timescaledb:latest-pg16
+    environment: { POSTGRES_USER: tcl, POSTGRES_PASSWORD: tcl, POSTGRES_DB: l6_product }
+    ports: ["5436:5432"]
+    volumes: [pg-l6:/var/lib/postgresql/data]
+
+  # ── TCL Services ──────────────────────────────────────────────────────────
+  l1-infrastructure:
+    build: { context: ., dockerfile: packages/l1-infrastructure/Dockerfile }
+    ports: ["4001:4001"]
+    depends_on: [kafka, postgres-l1]
+    environment:
+      PORT: 4001
+      DATABASE_URL: postgres://tcl:tcl@postgres-l1:5432/l1_infrastructure
+      KAFKA_BROKERS: kafka:29092
+      KAFKA_CLIENT_ID: tcl-l1-infrastructure
+
+  l2-design:
+    build: { context: ., dockerfile: packages/l2-design/Dockerfile }
+    ports: ["4002:4002"]
+    depends_on: [kafka, postgres-l2]
+    environment:
+      PORT: 4002
+      DATABASE_URL: postgres://tcl:tcl@postgres-l2:5432/l2_design
+      KAFKA_BROKERS: kafka:29092
+      KAFKA_CLIENT_ID: tcl-l2-design
+
+  l3-fabrication:
+    build: { context: ., dockerfile: packages/l3-fabrication/Dockerfile }
+    ports: ["4003:4003"]
+    depends_on: [kafka, postgres-l3]
+    environment:
+      PORT: 4003
+      DATABASE_URL: postgres://tcl:tcl@postgres-l3:5432/l3_fabrication
+      KAFKA_BROKERS: kafka:29092
+      KAFKA_CLIENT_ID: tcl-l3-fabrication
+
+  l4-packaging:
+    build: { context: ., dockerfile: packages/l4-packaging/Dockerfile }
+    ports: ["4004:4004"]
+    depends_on: [kafka, postgres-l4]
+    environment:
+      PORT: 4004
+      DATABASE_URL: postgres://tcl:tcl@postgres-l4:5432/l4_packaging
+      KAFKA_BROKERS: kafka:29092
+      KAFKA_CLIENT_ID: tcl-l4-packaging
+
+  l5-testing:
+    build: { context: ., dockerfile: packages/l5-testing/Dockerfile }
+    ports: ["4005:4005"]
+    depends_on: [kafka, postgres-l5]
+    environment:
+      PORT: 4005
+      DATABASE_URL: postgres://tcl:tcl@postgres-l5:5432/l5_testing
+      KAFKA_BROKERS: kafka:29092
+      KAFKA_CLIENT_ID: tcl-l5-testing
+
+  l6-product:
+    build: { context: ., dockerfile: packages/l6-product/Dockerfile }
+    ports: ["4006:4006"]
+    depends_on: [kafka, postgres-l6]
+    environment:
+      PORT: 4006
+      DATABASE_URL: postgres://tcl:tcl@postgres-l6:5432/l6_product
+      KAFKA_BROKERS: kafka:29092
+      KAFKA_CLIENT_ID: tcl-l6-product
+
+  gateway:
+    build: { context: ., dockerfile: packages/gateway/Dockerfile }
+    ports: ["4000:4000"]
+    depends_on: [redis, l1-infrastructure, l2-design, l3-fabrication, l4-packaging, l5-testing, l6-product]
+    environment:
+      PORT: 4000
+      REDIS_URL: redis://redis:6379
+      KAFKA_BROKERS: kafka:29092
+      L1_URL: http://l1-infrastructure:4001
+      L2_URL: http://l2-design:4002
+      L3_URL: http://l3-fabrication:4003
+      L4_URL: http://l4-packaging:4004
+      L5_URL: http://l5-testing:4005
+      L6_URL: http://l6-product:4006
+
+volumes:
+  zk-data:
+  kafka-data:
+  redis-data:
+  pg-l1:
+  pg-l2:
+  pg-l3:
+  pg-l4:
+  pg-l5:
+  pg-l6:
