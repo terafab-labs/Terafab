@@ -2,7 +2,7 @@ import { Router } from "express";
 import { z } from "zod";
 import { v4 as uuidv4 } from "uuid";
 import { db } from "./db.js";
-import { publishWaferLotStarted, publishYieldMeasurement, publishSpcViolation } from "./kafka.js";
+import { publishWaferLotStarted, publishWaferLotCompleted, publishYieldMeasurement, publishSpcViolation } from "./kafka.js";
 
 export const router = Router();
 
@@ -67,6 +67,24 @@ router.patch("/lots/:id/recipe", async (req, res) => {
   );
   if (!rows[0]) return res.status(404).json({ error: "Lot not found" });
   res.json(rowToLot(rows[0]));
+});
+
+// PATCH /lots/:id/complete — mark a wafer lot complete and trigger L4
+router.patch("/lots/:id/complete", async (req, res) => {
+  const { rows } = await db.query(
+    "UPDATE wafer_lots SET status = 'COMPLETED', completed_at = NOW() WHERE id = $1 RETURNING *",
+    [req.params.id]
+  );
+  if (!rows[0]) return res.status(404).json({ error: "Lot not found" });
+  const lot = rows[0];
+
+  await publishWaferLotCompleted({
+    id: lot.id,
+    chipFamily: lot.chip_family,
+    waferCount: lot.wafer_count,
+  });
+
+  res.json(rowToLot(lot));
 });
 
 // POST /lots/:id/yield — record a yield measurement

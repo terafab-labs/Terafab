@@ -55,6 +55,24 @@ export async function publishWaferLotStarted(lot: {
   });
 }
 
+export async function publishWaferLotCompleted(lot: {
+  id: string; chipFamily: string; waferCount: number;
+}): Promise<void> {
+  await producer.send({
+    topic: TOPICS.L3.WAFER_LOT_COMPLETED,
+    messages: [{
+      key: lot.id,
+      value: JSON.stringify({
+        eventId: uuidv4(),
+        timestamp: new Date().toISOString(),
+        layer: "L3",
+        source: "l3-fabrication",
+        data: lot,
+      }),
+    }],
+  });
+}
+
 export async function publishYieldMeasurement(measurement: {
   lotId: string; waferIndex: number; yieldPercent: number;
   diePerWafer: number; goodDie: number;
