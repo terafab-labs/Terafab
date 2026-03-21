@@ -34,7 +34,7 @@ router.get("/lots/:id", async (req, res) => {
       ambientTempC: c.ambient_temp_c,
       thetaJA: c.theta_ja,
       pass: c.pass,
-      checkedAt: c.checked_at,
+      checkedAt: c.checked_at as string,
     })),
   });
 });
@@ -270,8 +270,8 @@ function rowToInterposer(r: Record<string, unknown>) {
     layerCount: r.layer_count,
     bumpPitchUm: r.bump_pitch_um,
     status: r.status,
-    createdAt: r.created_at,
-    readyAt: r.ready_at,
+    createdAt: r.created_at as string,
+    readyAt: r.ready_at as string,
   };
 }
 
@@ -285,7 +285,7 @@ function rowToBond(r: Record<string, unknown>) {
     shearStrengthMpa: r.shear_strength_mpa,
     alignmentErrorNm: r.alignment_error_nm,
     pass: r.pass,
-    bondedAt: r.bonded_at,
+    bondedAt: r.bonded_at as string,
   };
 }
 
@@ -297,7 +297,7 @@ function rowToLot(r: Record<string, unknown>) {
     packageType: r.package_type,
     dieCount: r.die_count,
     status: r.status,
-    startedAt: r.started_at,
-    completedAt: r.completed_at,
+    startedAt: r.started_at as string,
+    completedAt: r.completed_at as string,
   };
 }
