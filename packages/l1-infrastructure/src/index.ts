@@ -3,15 +3,18 @@ import cors from "cors";
 import { initSchema } from "./db.js";
 import { initKafka } from "./kafka.js";
 import { router } from "./routes.js";
+import { initTracing, tracingMiddleware } from "@tcl/shared";
 
 const PORT = parseInt(process.env.PORT ?? "4001", 10);
 
 async function main() {
+  await initTracing("tcl-l1-infrastructure");
   await initSchema();
   await initKafka();
 
   const app = express();
   app.use(cors());
+  app.use(tracingMiddleware());
   app.use(express.json());
   app.use("/", router);
 
