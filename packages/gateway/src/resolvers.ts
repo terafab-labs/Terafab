@@ -6,6 +6,9 @@
  * subgraph composition via @apollo/gateway for automatic schema stitching.
  */
 
+import { withFilter } from "graphql-subscriptions";
+import { getPubSub, SUBSCRIPTION_CHANNELS } from "./pubsub";
+
 const LAYER_URLS = {
   l1: process.env.L1_URL ?? "https://l1.terafab.x.ai",
   l2: process.env.L2_URL ?? "https://l2.terafab.x.ai",
@@ -137,5 +140,60 @@ export const resolvers = {
 
     createShipment: (_: unknown, { input }: { input: unknown }) =>
       callLayer("l6", "/shipments", { method: "POST", body: JSON.stringify(input) }),
+  },
+
+  Subscription: {
+    // Equipment alerts with optional severity filter
+    equipmentAlerts: {
+      subscribe: withFilter(
+        () => getPubSub().asyncIterator([SUBSCRIPTION_CHANNELS.EQUIPMENT_ALERTS]),
+        (payload, args) => {
+          if (!args.severity) return true;
+          return payload.equipmentAlerts.severity === args.severity;
+        }
+      ),
+    },
+
+    // Yield updates with optional chipFamily filter
+    yieldUpdates: {
+      subscribe: withFilter(
+        () => getPubSub().asyncIterator([SUBSCRIPTION_CHANNELS.YIELD_UPDATES]),
+        async (payload, args) => {
+          if (!args.chipFamily) return true;
+          // In a real app, you'd query L3 to get chipFamily for the lot
+          // For now, we allow all and let the client filter
+          return true;
+        }
+      ),
+    },
+
+    // SPC violations (no filtering in schema, but ready to add)
+    spcViolations: {
+      subscribe: () => getPubSub().asyncIterator([SUBSCRIPTION_CHANNELS.SPC_VIOLATIONS]),
+    },
+
+    // Chip qualified with optional grade filter
+    chipQualified: {
+      subscribe: withFilter(
+        () => getPubSub().asyncIterator([SUBSCRIPTION_CHANNELS.CHIP_QUALIFIED]),
+        (payload, args) => {
+          if (!args.grade) return true;
+          return payload.chipQualified.grade === args.grade;
+        }
+      ),
+    },
+
+    // Fleet telemetry with optional destination filter
+    fleetTelemetry: {
+      subscribe: withFilter(
+        () => getPubSub().asyncIterator([SUBSCRIPTION_CHANNELS.FLEET_TELEMETRY]),
+        async (payload, args) => {
+          if (!args.destination) return true;
+          // In a real app, you'd query L6 shipments to get destination for the chip
+          // For now, we allow all and let the client filter
+          return true;
+        }
+      ),
+    },
   },
 };

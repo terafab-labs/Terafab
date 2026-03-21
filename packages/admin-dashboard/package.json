@@ -12,6 +12,7 @@
   "dependencies": {
     "@apollo/client": "^3.9.0",
     "graphql": "^16.8.0",
+    "graphql-ws": "^5.14.0",
     "react": "^18.3.0",
     "react-dom": "^18.3.0",
     "react-router-dom": "^6.23.0",
