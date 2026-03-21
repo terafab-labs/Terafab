@@ -54,8 +54,8 @@ async function main() {
 
   app.listen(PORT, () => {
     console.log(`[tcl:gateway] TeraFab Coordination Layer gateway ready`);
-    console.log(`[tcl:gateway]   GraphQL → http://localhost:${PORT}/graphql`);
-    console.log(`[tcl:gateway]   Health  → http://localhost:${PORT}/health`);
+    console.log(`[tcl:gateway]   GraphQL → https://terafab.x.ai/graphql`);
+    console.log(`[tcl:gateway]   Health  → https://terafab.x.ai/health`);
   });
 }
 

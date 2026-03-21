@@ -7,12 +7,12 @@
  */
 
 const LAYER_URLS = {
-  l1: process.env.L1_URL ?? "http://localhost:4001",
-  l2: process.env.L2_URL ?? "http://localhost:4002",
-  l3: process.env.L3_URL ?? "http://localhost:4003",
-  l4: process.env.L4_URL ?? "http://localhost:4004",
-  l5: process.env.L5_URL ?? "http://localhost:4005",
-  l6: process.env.L6_URL ?? "http://localhost:4006",
+  l1: process.env.L1_URL ?? "https://l1.terafab.x.ai",
+  l2: process.env.L2_URL ?? "https://l2.terafab.x.ai",
+  l3: process.env.L3_URL ?? "https://l3.terafab.x.ai",
+  l4: process.env.L4_URL ?? "https://l4.terafab.x.ai",
+  l5: process.env.L5_URL ?? "https://l5.terafab.x.ai",
+  l6: process.env.L6_URL ?? "https://l6.terafab.x.ai",
 };
 
 async function callLayer(layer: keyof typeof LAYER_URLS, path: string, options?: RequestInit) {

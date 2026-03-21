@@ -126,14 +126,14 @@ npm run dev
 
 | Service | URL |
 |---|---|
-| GraphQL Gateway | http://localhost:4000/graphql |
-| Kafka UI | http://localhost:8080 |
-| L1 Infrastructure | http://localhost:4001/health |
-| L2 Design | http://localhost:4002/health |
-| L3 Fabrication | http://localhost:4003/health |
-| L4 Packaging | http://localhost:4004/health |
-| L5 Testing | http://localhost:4005/health |
-| L6 Product | http://localhost:4006/health |
+| GraphQL Gateway | https://terafab.x.ai/graphql |
+| Kafka UI | https://kafka.terafab.x.ai |
+| L1 Infrastructure | https://l1.terafab.x.ai/health |
+| L2 Design | https://l2.terafab.x.ai/health |
+| L3 Fabrication | https://l3.terafab.x.ai/health |
+| L4 Packaging | https://l4.terafab.x.ai/health |
+| L5 Testing | https://l5.terafab.x.ai/health |
+| L6 Product | https://l6.terafab.x.ai/health |
 
 ### Example GraphQL query
 
