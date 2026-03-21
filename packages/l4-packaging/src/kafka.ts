@@ -70,6 +70,64 @@ export async function publishPackageLotStarted(lot: {
   });
 }
 
+export async function publishInterposerReady(interposer: {
+  id: string;
+  packageLotId: string;
+  interposerType: string;
+  layerCount: number;
+  bumpPitchUm: number;
+}): Promise<void> {
+  await producer.send({
+    topic: TOPICS.L4.INTERPOSER_READY,
+    messages: [
+      {
+        key: interposer.id,
+        value: JSON.stringify({
+          eventId: uuidv4(),
+          timestamp: new Date().toISOString(),
+          layer: "L4",
+          source: "l4-packaging",
+          data: {
+            interposerId: interposer.id,
+            packageLotId: interposer.packageLotId,
+            interposerType: interposer.interposerType,
+            layerCount: interposer.layerCount,
+            bumpPitchUm: interposer.bumpPitchUm,
+          },
+        }),
+      },
+    ],
+  });
+}
+
+export async function publishStackBonded(bond: {
+  packageLotId: string;
+  interposerId: string | null;
+  bondCount: number;
+  allPass: boolean;
+}): Promise<void> {
+  await producer.send({
+    topic: TOPICS.L4.STACK_BONDED,
+    messages: [
+      {
+        key: bond.packageLotId,
+        value: JSON.stringify({
+          eventId: uuidv4(),
+          timestamp: new Date().toISOString(),
+          layer: "L4",
+          source: "l4-packaging",
+          data: {
+            packageLotId: bond.packageLotId,
+            interposerId: bond.interposerId,
+            bondCount: bond.bondCount,
+            allPass: bond.allPass,
+          },
+        }),
+      },
+    ],
+  });
+}
+
 export async function publishPackageLotCompleted(lot: {
   id: string;
   waferLotId: string;
