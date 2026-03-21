@@ -1,6 +1,13 @@
 import { Kafka, Producer, Consumer, KafkaConfig } from "kafkajs";
 import { z } from "zod";
 import { v4 as uuidv4 } from "uuid";
+import {
+  tracer,
+  extractTraceContext,
+  injectTraceContext,
+  recordSpanError,
+} from "./tracing.js";
+import { context as otelContext } from "@opentelemetry/api";
 
 let _kafka: Kafka | null = null;
 
@@ -37,15 +44,42 @@ export async function publish<T extends z.ZodTypeAny>(
     ...payload,
   });
 
-  await producer.send({
-    topic,
-    messages: [
-      {
-        key: event.correlationId ?? event.eventId,
-        value: JSON.stringify(event),
-      },
-    ],
+  const span = tracer().startSpan("kafka.publish", {
+    attributes: {
+      "messaging.system": "kafka",
+      "messaging.destination": topic,
+      "messaging.message_id": event.eventId,
+      "messaging.operation": "publish",
+      "correlation_id": event.correlationId ?? event.eventId,
+    },
   });
+
+  try {
+    // Inject trace context into headers
+    const headers: Record<string, Buffer | string> = {};
+    const traceHeaders: Record<string, string> = {};
+    injectTraceContext(traceHeaders);
+
+    Object.entries(traceHeaders).forEach(([key, value]) => {
+      headers[key] = Buffer.from(value, "utf-8");
+    });
+
+    await producer.send({
+      topic,
+      messages: [
+        {
+          key: event.correlationId ?? event.eventId,
+          value: JSON.stringify(event),
+          headers,
+        },
+      ],
+    });
+
+    span.end();
+  } catch (err) {
+    recordSpanError(span, err as Error);
+    throw err;
+  }
 }
 
 /** Subscribe to a topic and process validated events */
@@ -62,7 +96,41 @@ export async function subscribe<T extends z.ZodTypeAny>(
       try {
         const raw = JSON.parse(message.value.toString());
         const event = schema.parse(raw);
-        await handler(event);
+
+        // Extract trace context from message headers
+        const headerRecord: Record<string, string> = {};
+        if (message.headers) {
+          Object.entries(message.headers).forEach(([key, value]) => {
+            if (value instanceof Buffer) {
+              headerRecord[key] = value.toString("utf-8");
+            } else if (typeof value === "string") {
+              headerRecord[key] = value;
+            }
+          });
+        }
+
+        const extractedContext = extractTraceContext(headerRecord);
+
+        // Run handler in the extracted context
+        await otelContext.with(extractedContext, async () => {
+          const span = tracer().startSpan("kafka.consume", {
+            attributes: {
+              "messaging.system": "kafka",
+              "messaging.destination": topic,
+              "messaging.message_id": event.eventId,
+              "messaging.operation": "receive",
+              "correlation_id": event.correlationId ?? event.eventId,
+            },
+          });
+
+          try {
+            await handler(event);
+            span.end();
+          } catch (err) {
+            recordSpanError(span, err as Error);
+            throw err;
+          }
+        });
       } catch (err) {
         console.error(`[kafka] Failed to process message on ${topic}:`, err);
       }

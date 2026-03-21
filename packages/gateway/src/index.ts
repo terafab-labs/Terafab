@@ -6,10 +6,13 @@ import { makeExecutableSchema } from "@graphql-tools/schema";
 import { typeDefs } from "./schema.js";
 import { resolvers } from "./resolvers.js";
 import { createRedisClient } from "./redis.js";
+import { initTracing, tracingMiddleware } from "@tcl/shared";
 
 const PORT = parseInt(process.env.PORT ?? "4000", 10);
 
 async function main() {
+  await initTracing("tcl-gateway");
+
   const redis = createRedisClient();
   await redis.ping();
   console.log("[tcl:gateway] Redis connected");
@@ -36,6 +39,7 @@ async function main() {
 
   const app = express();
   app.use(cors());
+  app.use(tracingMiddleware());
   app.use(express.json());
 
   app.use(
