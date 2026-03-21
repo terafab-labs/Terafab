@@ -2,7 +2,7 @@ import { Router } from "express";
 import { z } from "zod";
 import { v4 as uuidv4 } from "uuid";
 import { db } from "./db.js";
-import { publishTapeoutSubmitted } from "./kafka.js";
+import { publishTapeoutSubmitted, publishPdkUpdated, publishSimulationResult } from "./kafka.js";
 
 export const router = Router();
 
@@ -154,6 +154,171 @@ router.post("/revisions", async (req, res) => {
   });
 });
 
+// ── PDK Version Management ────────────────────────────────────────────────
+
+// GET /pdk-versions?processNode=&status=
+router.get("/pdk-versions", async (req, res) => {
+  const processNode = String(req.query.processNode ?? "");
+  const status = String(req.query.status ?? "");
+  const { rows } = await db.query(
+    `SELECT * FROM pdk_versions
+     WHERE ($1 = '' OR process_node = $1)
+       AND ($2 = '' OR status = $2)
+     ORDER BY created_at DESC`,
+    [processNode, status]
+  );
+  res.json(rows.map(rowToPdk));
+});
+
+// GET /pdk-versions/:id
+router.get("/pdk-versions/:id", async (req, res) => {
+  const { rows } = await db.query("SELECT * FROM pdk_versions WHERE id = $1", [req.params.id]);
+  if (!rows[0]) return res.status(404).json({ error: "PDK version not found" });
+  res.json(rowToPdk(rows[0]));
+});
+
+// POST /pdk-versions — register a new PDK version
+router.post("/pdk-versions", async (req, res) => {
+  const body = z.object({
+    version: z.string(),
+    processNode: z.string(),
+    changelog: z.string().optional(),
+  }).parse(req.body);
+
+  const id = uuidv4();
+  await db.query(
+    `INSERT INTO pdk_versions (id, version, process_node, status, changelog)
+     VALUES ($1, $2, $3, 'DRAFT', $4)`,
+    [id, body.version, body.processNode, body.changelog ?? null]
+  );
+  const { rows } = await db.query("SELECT * FROM pdk_versions WHERE id = $1", [id]);
+  res.status(201).json(rowToPdk(rows[0]));
+});
+
+// PATCH /pdk-versions/:id/release — promote DRAFT → RELEASED, publish event
+router.patch("/pdk-versions/:id/release", async (req, res) => {
+  const { rows } = await db.query(
+    `UPDATE pdk_versions
+     SET status = 'RELEASED', released_at = NOW()
+     WHERE id = $1 AND status = 'DRAFT'
+     RETURNING *`,
+    [req.params.id]
+  );
+  if (!rows[0]) return res.status(404).json({ error: "PDK version not found or already released" });
+  await publishPdkUpdated({
+    id: rows[0].id,
+    version: rows[0].version,
+    processNode: rows[0].process_node,
+    changelog: rows[0].changelog,
+  });
+  res.json(rowToPdk(rows[0]));
+});
+
+// PATCH /pdk-versions/:id/deprecate — mark RELEASED → DEPRECATED
+router.patch("/pdk-versions/:id/deprecate", async (req, res) => {
+  const { rows } = await db.query(
+    `UPDATE pdk_versions
+     SET status = 'DEPRECATED'
+     WHERE id = $1 AND status = 'RELEASED'
+     RETURNING *`,
+    [req.params.id]
+  );
+  if (!rows[0]) return res.status(404).json({ error: "PDK version not found or not in RELEASED state" });
+  res.json(rowToPdk(rows[0]));
+});
+
+// ── EDA Tool Webhook ──────────────────────────────────────────────────────
+
+// POST /eda/webhook — ingest simulation results from Cadence/Synopsys EDA tools
+router.post("/eda/webhook", async (req, res) => {
+  const body = z.object({
+    tool: z.enum(["Cadence", "Synopsys", "Ansys", "Mentor"]),
+    chipFamily: z.string(),
+    revision: z.string(),
+    simType: z.enum(["timing", "power", "signal_integrity", "thermal", "drc", "lvs", "full_chip"]),
+    powerW: z.number().optional(),
+    frequencyGhz: z.number().optional(),
+    passed: z.boolean(),
+    metrics: z.record(z.unknown()).optional(),
+  }).parse(req.body);
+
+  const { rows: family } = await db.query(
+    "SELECT * FROM chip_families WHERE id = $1 OR name = $1",
+    [body.chipFamily]
+  );
+  if (!family[0]) return res.status(404).json({ error: "Chip family not found" });
+
+  const id = uuidv4();
+  const metrics = body.metrics ?? {};
+  await db.query(
+    `INSERT INTO simulation_results
+       (id, chip_family, revision, tool, sim_type, power_w, frequency_ghz, passed, metrics)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+    [
+      id, family[0].id, body.revision, body.tool, body.simType,
+      body.powerW ?? null, body.frequencyGhz ?? null, body.passed,
+      JSON.stringify(metrics),
+    ]
+  );
+
+  await publishSimulationResult({
+    id,
+    chipFamily: family[0].name,
+    revision: body.revision,
+    tool: body.tool,
+    simType: body.simType,
+    powerW: body.powerW ?? null,
+    frequencyGhz: body.frequencyGhz ?? null,
+    passed: body.passed,
+    metrics,
+  });
+
+  res.status(201).json({
+    id,
+    chipFamily: family[0].name,
+    revision: body.revision,
+    tool: body.tool,
+    simType: body.simType,
+    powerW: body.powerW ?? null,
+    frequencyGhz: body.frequencyGhz ?? null,
+    passed: body.passed,
+    metrics,
+  });
+});
+
+// GET /eda/simulations?chipFamily=&revision=&simType=
+router.get("/eda/simulations", async (req, res) => {
+  const chipFamily = String(req.query.chipFamily ?? "");
+  const revision = String(req.query.revision ?? "");
+  const simType = String(req.query.simType ?? "");
+  const { rows } = await db.query(
+    `SELECT sr.*, cf.name AS family_name
+     FROM simulation_results sr
+     JOIN chip_families cf ON cf.id = sr.chip_family
+     WHERE ($1 = '' OR cf.name = $1 OR sr.chip_family = $1)
+       AND ($2 = '' OR sr.revision = $2)
+       AND ($3 = '' OR sr.sim_type = $3)
+     ORDER BY sr.created_at DESC
+     LIMIT 100`,
+    [chipFamily, revision, simType]
+  );
+  res.json(
+    rows.map((r) => ({
+      id: r.id,
+      chipFamily: r.chip_family,
+      chipFamilyName: r.family_name,
+      revision: r.revision,
+      tool: r.tool,
+      simType: r.sim_type,
+      powerW: r.power_w,
+      frequencyGhz: r.frequency_ghz,
+      passed: r.passed,
+      metrics: r.metrics,
+      createdAt: r.created_at,
+    }))
+  );
+});
+
 // GET /health
 router.get("/health", async (_req, res) => {
   const { rows: active } = await db.query(
@@ -162,10 +327,27 @@ router.get("/health", async (_req, res) => {
   const { rows: revisions } = await db.query(
     "SELECT COUNT(*) AS cnt FROM design_revisions WHERE created_at > NOW() - INTERVAL '24 hours'"
   );
+  const { rows: failedSims } = await db.query(
+    "SELECT COUNT(*) AS cnt FROM simulation_results WHERE passed = FALSE AND created_at > NOW() - INTERVAL '24 hours'"
+  );
   res.json({
     status: "HEALTHY",
     activeItems: parseInt(active[0].cnt),
-    alerts: 0,
+    alerts: parseInt(failedSims[0].cnt),
     throughput24h: parseInt(revisions[0].cnt),
   });
 });
+
+// ── Helpers ───────────────────────────────────────────────────────────────
+
+function rowToPdk(r: Record<string, unknown>) {
+  return {
+    id: r.id,
+    version: r.version,
+    processNode: r.process_node,
+    status: r.status,
+    changelog: r.changelog,
+    releasedAt: r.released_at,
+    createdAt: r.created_at,
+  };
+}
