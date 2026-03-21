@@ -12,7 +12,7 @@ export async function initSchema(): Promise<void> {
       id                TEXT PRIMARY KEY,
       name              TEXT NOT NULL UNIQUE,
       process_node      TEXT NOT NULL,
-      latest_revision   TEXT NOT NULL,
+      latest_revision   TEXT NOT NULL REFERENCES design_revisions(revision),
       status            TEXT NOT NULL DEFAULT 'ACTIVE',
       teops_target      FLOAT NOT NULL,
       created_at        TIMESTAMPTZ NOT NULL DEFAULT NOW()
