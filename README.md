@@ -1,6 +1,15 @@
+![TeraFab Banner](./public/images/banner.png)
+
 # TeraFab Coordination Layer (TCL)
 
 The integration backbone connecting all six Terafab manufacturing layers into a single, observable, event-driven platform.
+
+**Partnerships:** [@xai](https://x.ai) · [@spaceX](https://spacex.com) · [@tesla](https://tesla.com)
+
+[![Tesla Team](https://img.shields.io/badge/Tesla-Team-FF0000?style=flat-square)](https://tesla.com)
+[![SpaceX Team](https://img.shields.io/badge/SpaceX-Team-005BAC?style=flat-square)](https://spacex.com)
+[![xAI Team](https://img.shields.io/badge/xAI-Team-000000?style=flat-square)](https://x.ai)
+[![GitHub terafablabs](https://img.shields.io/badge/GitHub-terafablabs-181717?style=flat-square&logo=github)](https://github.com/terafablabs)
 
 ---
 
