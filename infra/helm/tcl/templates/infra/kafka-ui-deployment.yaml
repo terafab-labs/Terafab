@@ -1,0 +1,52 @@
+{{- if .Values.kafkaUI.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "tcl.fullname" . }}-kafka-ui
+  namespace: {{ .Values.global.namespace }}
+  labels:
+    {{- include "tcl.labels" . | nindent 4 }}
+    component: kafka-ui
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "tcl.infraSelectorLabels" (dict "context" . "component" "kafka-ui") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "tcl.infraSelectorLabels" (dict "context" . "component" "kafka-ui") | nindent 8 }}
+    spec:
+      {{- if .Values.global.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml .Values.global.imagePullSecrets | nindent 8 }}
+      {{- end }}
+      serviceAccountName: {{ include "tcl.serviceAccountName" . }}
+      containers:
+      - name: kafka-ui
+        image: {{ .Values.kafkaUI.image.repository }}:{{ .Values.kafkaUI.image.tag }}
+        imagePullPolicy: {{ .Values.kafkaUI.image.pullPolicy }}
+        ports:
+        - name: http
+          containerPort: {{ .Values.kafkaUI.port }}
+          protocol: TCP
+        env:
+        - name: KAFKA_CLUSTERS_0_NAME
+          value: tcl-cluster
+        - name: KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS
+          value: kafka:{{ .Values.kafka.internalPort }}
+        livenessProbe:
+          httpGet:
+            path: /
+            port: http
+          initialDelaySeconds: 30
+          periodSeconds: 15
+        readinessProbe:
+          httpGet:
+            path: /
+            port: http
+          initialDelaySeconds: 10
+          periodSeconds: 5
+        resources:
+          {{- toYaml .Values.kafkaUI.resources | nindent 10 }}
+{{- end }}

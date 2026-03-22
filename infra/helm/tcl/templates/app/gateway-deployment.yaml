@@ -1,0 +1,86 @@
+{{- if .Values.gateway.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "tcl.fullname" . }}-gateway
+  namespace: {{ .Values.global.namespace }}
+  labels:
+    {{- include "tcl.labels" . | nindent 4 }}
+    component: gateway
+spec:
+  replicas: {{ .Values.gateway.replicas }}
+  selector:
+    matchLabels:
+      {{- include "tcl.infraSelectorLabels" (dict "context" . "component" "gateway") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "tcl.infraSelectorLabels" (dict "context" . "component" "gateway") | nindent 8 }}
+    spec:
+      {{- if .Values.global.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml .Values.global.imagePullSecrets | nindent 8 }}
+      {{- end }}
+      serviceAccountName: {{ include "tcl.serviceAccountName" . }}
+      initContainers:
+      # Wait for Redis
+      - name: wait-for-redis
+        image: busybox:1.28
+        command: ['sh', '-c', 'until nc -z redis:{{ .Values.redis.port }}; do echo waiting for redis; sleep 1; done']
+      # Wait for all layer services
+      - name: wait-for-layers
+        image: busybox:1.28
+        command:
+        - sh
+        - -c
+        - |
+          for layer in infrastructure design fabrication packaging testing product; do
+            until nc -z $layer:4000; do echo waiting for $layer; sleep 1; done
+          done
+      containers:
+      - name: gateway
+        {{- if .Values.app.image.registry }}
+        image: {{ .Values.app.image.registry }}/{{ .Values.gateway.image.name }}:{{ .Values.app.image.tag }}
+        {{- else }}
+        image: {{ .Values.gateway.image.name }}:{{ .Values.app.image.tag }}
+        {{- end }}
+        imagePullPolicy: {{ .Values.app.image.pullPolicy }}
+        ports:
+        - name: http
+          containerPort: {{ .Values.gateway.port }}
+          protocol: TCP
+        envFrom:
+        - configMapRef:
+            name: {{ include "tcl.fullname" . }}-gateway-config
+        env:
+        - name: PORT
+          value: {{ .Values.gateway.port | quote }}
+        {{- if .Values.secrets.redisPassword }}
+        - name: REDIS_URL
+          valueFrom:
+            secretKeyRef:
+              name: tcl-redis-secret
+              key: REDIS_URL
+        {{- else }}
+        - name: REDIS_URL
+          value: redis://redis:{{ .Values.redis.port }}
+        {{- end }}
+        livenessProbe:
+          httpGet:
+            path: /health
+            port: http
+          initialDelaySeconds: {{ .Values.gateway.livenessProbe.initialDelaySeconds }}
+          periodSeconds: {{ .Values.gateway.livenessProbe.periodSeconds }}
+          timeoutSeconds: {{ .Values.gateway.livenessProbe.timeoutSeconds }}
+          failureThreshold: {{ .Values.gateway.livenessProbe.failureThreshold }}
+        readinessProbe:
+          httpGet:
+            path: /health
+            port: http
+          initialDelaySeconds: {{ .Values.gateway.readinessProbe.initialDelaySeconds }}
+          periodSeconds: {{ .Values.gateway.readinessProbe.periodSeconds }}
+          timeoutSeconds: {{ .Values.gateway.readinessProbe.timeoutSeconds }}
+          failureThreshold: {{ .Values.gateway.readinessProbe.failureThreshold }}
+        resources:
+          {{- toYaml .Values.gateway.resources | nindent 10 }}
+{{- end }}

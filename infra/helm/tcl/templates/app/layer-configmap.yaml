@@ -1,0 +1,15 @@
+{{- range $layerKey, $layer := .Values.layers }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "tcl.fullname" $ }}-{{ $layer.name }}-config
+  namespace: {{ $.Values.global.namespace }}
+  labels:
+    {{- include "tcl.labels" $ | nindent 4 }}
+    component: layer-service
+    layer: {{ $layerKey }}
+    layer-name: {{ $layer.name }}
+data:
+  KAFKA_BROKERS: kafka:{{ $.Values.kafka.internalPort }}
+{{- end }}

@@ -1,0 +1,18 @@
+{{- if .Values.gateway.enabled }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "tcl.fullname" . }}-gateway-config
+  namespace: {{ .Values.global.namespace }}
+  labels:
+    {{- include "tcl.labels" . | nindent 4 }}
+    component: gateway
+data:
+  KAFKA_BROKERS: kafka:{{ .Values.kafka.internalPort }}
+  L1_URL: http://infrastructure:{{ .Values.layers.l1.port }}
+  L2_URL: http://design:{{ .Values.layers.l2.port }}
+  L3_URL: http://fabrication:{{ .Values.layers.l3.port }}
+  L4_URL: http://packaging:{{ .Values.layers.l4.port }}
+  L5_URL: http://testing:{{ .Values.layers.l5.port }}
+  L6_URL: http://product:{{ .Values.layers.l6.port }}
+{{- end }}

@@ -1,0 +1,310 @@
+# ──────────────────────────────────────────────────────────────────────────────
+# TeraFab Coordination Layer (TCL) Helm Chart — values.yaml
+# ──────────────────────────────────────────────────────────────────────────────
+
+# ──── Global Settings ──────────────────────────────────────────────────────────
+global:
+  imageRegistry: ""                 # Override for private registries, e.g. "my.registry.io"
+  imagePullSecrets: []              # List of imagePullSecret names if using private registry
+  storageClass: ""                  # Default storageClass for all PVCs; "" means cluster default
+  namespace: tcl                    # Namespace where TCL deploys
+
+# ──── Secrets (IMPORTANT: override in values.prod.yaml, never commit secrets!) ────
+secrets:
+  dbPassword: "tcl"                 # Applied to all 6 PostgreSQL instances
+  dbUser: "tcl"                     # PostgreSQL user for all layers
+  redisPassword: ""                 # Empty = no Redis auth (docker-compose default)
+
+# ──── Zookeeper ────────────────────────────────────────────────────────────────
+zookeeper:
+  enabled: true
+  image:
+    repository: confluentinc/cp-zookeeper
+    tag: "7.6.0"
+    pullPolicy: IfNotPresent
+  port: 2181
+  persistence:
+    enabled: true
+    size: 5Gi
+    storageClass: ""
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi
+  affinity: {}                      # Pod affinity rules (optional)
+
+# ──── Kafka ────────────────────────────────────────────────────────────────────
+kafka:
+  enabled: true
+  image:
+    repository: confluentinc/cp-kafka
+    tag: "7.6.0"
+    pullPolicy: IfNotPresent
+  brokerId: 1                       # Single broker for dev/staging; increase replicas in prod
+  internalPort: 29092               # Used by all app services internally: kafka:29092
+  externalPort: 9092                # NodePort or LoadBalancer for external clients
+  externalHostname: "localhost"     # Override in prod to LoadBalancer IP or DNS name
+  replicationFactor: 1              # Increase to 3 in multi-broker production setup
+  autoCreateTopics: true            # Auto-create Kafka topics when referenced
+  logRetentionHours: 168            # 7 days default
+  persistence:
+    enabled: true
+    size: 20Gi
+    storageClass: ""
+  resources:
+    requests:
+      cpu: 250m
+      memory: 512Mi
+    limits:
+      cpu: 1000m
+      memory: 2Gi
+
+# ──── Kafka UI (optional ops monitoring) ───────────────────────────────────────
+kafkaUI:
+  enabled: true
+  image:
+    repository: provectuslabs/kafka-ui
+    tag: latest
+    pullPolicy: Always
+  port: 8080
+  resources:
+    requests:
+      cpu: 50m
+      memory: 128Mi
+    limits:
+      cpu: 200m
+      memory: 256Mi
+
+# ──── Redis ────────────────────────────────────────────────────────────────────
+redis:
+  enabled: true
+  image:
+    repository: redis
+    tag: "7-alpine"
+    pullPolicy: IfNotPresent
+  port: 6379
+  persistence:
+    enabled: true
+    size: 2Gi
+    storageClass: ""
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      cpu: 200m
+      memory: 256Mi
+
+# ──── PostgreSQL Layers (6 databases, different images based on timescale flag) ──
+# timescale: true → uses timescale/timescaledb:latest-pg16 (for time-series)
+# timescale: false → uses postgres:16-alpine (standard relational)
+layers:
+  l1:
+    name: infrastructure
+    port: 4001
+    db:
+      name: l1_infrastructure
+      timescale: true               # Time-series data (equipment telemetry)
+      persistence:
+        size: 10Gi
+        storageClass: ""
+    resources:
+      requests:
+        cpu: 100m
+        memory: 256Mi
+      limits:
+        cpu: 500m
+        memory: 512Mi
+
+  l2:
+    name: design
+    port: 4002
+    db:
+      name: l2_design
+      timescale: false              # Standard relational data (design revisions, tapeouts)
+      persistence:
+        size: 10Gi
+        storageClass: ""
+    resources:
+      requests:
+        cpu: 100m
+        memory: 256Mi
+      limits:
+        cpu: 500m
+        memory: 512Mi
+
+  l3:
+    name: fabrication
+    port: 4003
+    db:
+      name: l3_fabrication
+      timescale: true               # Time-series (SPC violations, yield measurements)
+      persistence:
+        size: 20Gi                  # Larger for SPC/yield data
+        storageClass: ""
+    resources:
+      requests:
+        cpu: 150m
+        memory: 384Mi
+      limits:
+        cpu: 750m
+        memory: 768Mi
+
+  l4:
+    name: packaging
+    port: 4004
+    db:
+      name: l4_packaging
+      timescale: true               # Time-series (thermal checks, bonding progress)
+      persistence:
+        size: 10Gi
+        storageClass: ""
+    resources:
+      requests:
+        cpu: 100m
+        memory: 256Mi
+      limits:
+        cpu: 500m
+        memory: 512Mi
+
+  l5:
+    name: testing
+    port: 4005
+    db:
+      name: l5_testing
+      timescale: false              # Standard relational (qualifications, reliability records)
+      persistence:
+        size: 10Gi
+        storageClass: ""
+    resources:
+      requests:
+        cpu: 100m
+        memory: 256Mi
+      limits:
+        cpu: 500m
+        memory: 512Mi
+
+  l6:
+    name: product
+    port: 4006
+    db:
+      name: l6_product
+      timescale: true               # Time-series (fleet telemetry, shipment tracking)
+      persistence:
+        size: 10Gi
+        storageClass: ""
+    resources:
+      requests:
+        cpu: 100m
+        memory: 256Mi
+      limits:
+        cpu: 500m
+        memory: 512Mi
+
+# ──── Application Services Configuration ───────────────────────────────────────
+app:
+  image:
+    registry: ""                    # e.g. "ghcr.io/terafab" (appends to service names)
+    tag: latest                     # Image tag for all TCL app services
+    pullPolicy: IfNotPresent
+  replicas: 1                       # Default replicas per service (override per service below)
+
+# ──── Gateway (GraphQL supergraph, public API) ─────────────────────────────────
+gateway:
+  enabled: true
+  image:
+    name: tcl-gateway               # Final image = registry/tcl-gateway:tag
+  port: 4000
+  replicas: 2                       # Gateway benefits from HA
+  livenessProbe:
+    initialDelaySeconds: 30
+    periodSeconds: 15
+    timeoutSeconds: 5
+    failureThreshold: 3
+  readinessProbe:
+    initialDelaySeconds: 10
+    periodSeconds: 5
+    timeoutSeconds: 3
+    failureThreshold: 6
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi
+  ingress:
+    enabled: true
+    className: nginx                # Assumes nginx-ingress controller
+    hostname: tcl.example.com       # Override in values.prod.yaml
+    path: /
+    pathType: Prefix
+    tls: false                      # Set to true + tlsSecretName for HTTPS
+    tlsSecretName: ""               # e.g. "tcl-gateway-tls"
+    annotations:
+      nginx.ingress.kubernetes.io/proxy-read-timeout: "600"
+      nginx.ingress.kubernetes.io/proxy-send-timeout: "600"
+
+# ──── Admin Dashboard (React + Vite UI, served by nginx) ───────────────────────
+adminDashboard:
+  enabled: true
+  image:
+    name: tcl-admin-dashboard       # Final image = registry/tcl-admin-dashboard:tag
+  port: 80                          # nginx serves on 80 internally
+  replicas: 1
+  livenessProbe:
+    initialDelaySeconds: 15
+    periodSeconds: 15
+    timeoutSeconds: 3
+    failureThreshold: 3
+  readinessProbe:
+    initialDelaySeconds: 5
+    periodSeconds: 3
+    timeoutSeconds: 3
+    failureThreshold: 2
+  resources:
+    requests:
+      cpu: 25m
+      memory: 32Mi
+    limits:
+      cpu: 100m
+      memory: 64Mi
+  ingress:
+    enabled: true
+    className: nginx
+    hostname: tcl-admin.example.com # Override in values.prod.yaml
+    path: /
+    pathType: Prefix
+    tls: false
+    tlsSecretName: ""
+    annotations: {}
+  # Inline nginx.conf override (leave empty to use default from container)
+  nginxConfig: ""
+
+# ──── Layer Services (L1-L6) Common Configuration ─────────────────────────────
+# These are used as defaults for all layer services; override per-layer in `layers:` above
+layerCommon:
+  livenessProbe:
+    initialDelaySeconds: 30
+    periodSeconds: 15
+    timeoutSeconds: 5
+    failureThreshold: 3
+  readinessProbe:
+    initialDelaySeconds: 10
+    periodSeconds: 5
+    timeoutSeconds: 3
+    failureThreshold: 6
+
+# ──── Service Account (optional RBAC) ──────────────────────────────────────────
+serviceAccount:
+  create: true
+  name: tcl
+  annotations: {}
+
+# ──── Pod Disruption Budget (optional) ─────────────────────────────────────────
+podDisruptionBudget:
+  enabled: false
+  minAvailable: 1

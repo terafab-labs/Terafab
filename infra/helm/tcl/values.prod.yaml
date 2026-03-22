@@ -1,0 +1,153 @@
+# ──────────────────────────────────────────────────────────────────────────────
+# values.prod.yaml — Production environment overrides
+# ──────────────────────────────────────────────────────────────────────────────
+# Use with: helm install tcl infra/helm/tcl/ -f infra/helm/tcl/values.prod.yaml --set secrets.dbPassword=<random>
+# DO NOT commit this file with real secrets — use helm install --set or external secret management
+
+global:
+  imageRegistry: ghcr.io/terafab            # Your production registry
+  imagePullSecrets:
+    - name: docker-credentials               # Pre-create this Secret
+  storageClass: ssd-provisioner              # Use SSD storage class
+
+# IMPORTANT: Override secrets at install time or via external secret management
+# secrets:
+#   dbPassword: "use-helm-install-set-or-external-secrets"
+#   redisPassword: "use-helm-install-set-or-external-secrets"
+
+# Zookeeper for production (no changes needed; uses values.yaml defaults)
+# kafka:
+#   replicationFactor: 3  # Increase for multi-broker HA setup
+#   externalHostname: kafka.prod.terafab.io  # Production external hostname
+
+# PostgreSQL layer persistence for production
+layers:
+  l1:
+    db:
+      persistence:
+        size: 50Gi
+        storageClass: ssd-provisioner
+    resources:
+      requests:
+        cpu: 200m
+        memory: 512Mi
+      limits:
+        cpu: 1000m
+        memory: 2Gi
+
+  l2:
+    db:
+      persistence:
+        size: 30Gi
+        storageClass: ssd-provisioner
+    resources:
+      requests:
+        cpu: 200m
+        memory: 512Mi
+      limits:
+        cpu: 1000m
+        memory: 2Gi
+
+  l3:
+    db:
+      persistence:
+        size: 100Gi  # Larger for SPC/yield data
+        storageClass: ssd-provisioner
+    resources:
+      requests:
+        cpu: 500m
+        memory: 1Gi
+      limits:
+        cpu: 2000m
+        memory: 4Gi
+
+  l4:
+    db:
+      persistence:
+        size: 50Gi
+        storageClass: ssd-provisioner
+    resources:
+      requests:
+        cpu: 200m
+        memory: 512Mi
+      limits:
+        cpu: 1000m
+        memory: 2Gi
+
+  l5:
+    db:
+      persistence:
+        size: 50Gi
+        storageClass: ssd-provisioner
+    resources:
+      requests:
+        cpu: 200m
+        memory: 512Mi
+      limits:
+        cpu: 1000m
+        memory: 2Gi
+
+  l6:
+    db:
+      persistence:
+        size: 50Gi
+        storageClass: ssd-provisioner
+    resources:
+      requests:
+        cpu: 200m
+        memory: 512Mi
+      limits:
+        cpu: 1000m
+        memory: 2Gi
+
+# App replicas for HA
+app:
+  replicas: 3
+
+gateway:
+  replicas: 3
+  resources:
+    requests:
+      cpu: 200m
+      memory: 512Mi
+    limits:
+      cpu: 1000m
+      memory: 2Gi
+  ingress:
+    enabled: true
+    hostname: tcl.terafab.io
+    tls: true
+    tlsSecretName: tcl-gateway-tls
+    annotations:
+      cert-manager.io/cluster-issuer: letsencrypt-prod
+      nginx.ingress.kubernetes.io/proxy-read-timeout: "600"
+      nginx.ingress.kubernetes.io/proxy-send-timeout: "600"
+      nginx.ingress.kubernetes.io/rate-limit: "100"
+
+adminDashboard:
+  replicas: 2
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      cpu: 200m
+      memory: 128Mi
+  ingress:
+    enabled: true
+    hostname: tcl-admin.terafab.io
+    tls: true
+    tlsSecretName: tcl-admin-dashboard-tls
+    annotations:
+      cert-manager.io/cluster-issuer: letsencrypt-prod
+      nginx.ingress.kubernetes.io/rate-limit: "100"
+
+# Pod Disruption Budget for HA
+podDisruptionBudget:
+  enabled: true
+  minAvailable: 1
+
+# Service Account with RBAC
+serviceAccount:
+  create: true
+  name: tcl

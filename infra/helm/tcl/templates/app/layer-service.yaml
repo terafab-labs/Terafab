@@ -1,0 +1,23 @@
+{{- range $layerKey, $layer := .Values.layers }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $layer.name }}
+  namespace: {{ $.Values.global.namespace }}
+  labels:
+    {{- include "tcl.labels" $ | nindent 4 }}
+    component: layer-service
+    layer: {{ $layerKey }}
+    layer-name: {{ $layer.name }}
+spec:
+  type: ClusterIP
+  selector:
+    {{- include "tcl.layerSelectorLabels" (dict "context" $ "layerKey" $layerKey) | nindent 4 }}
+    component: layer-service
+  ports:
+  - name: http
+    port: {{ $layer.port }}
+    targetPort: http
+    protocol: TCP
+{{- end }}

@@ -1,0 +1,143 @@
+# ──────────────────────────────────────────────────────────────────────────────
+# values.dev.yaml — Development environment overrides
+# ──────────────────────────────────────────────────────────────────────────────
+# Use with: helm install tcl infra/helm/tcl/ -f infra/helm/tcl/values.dev.yaml
+
+global:
+  storageClass: standard   # Use standard storage class for local k8s clusters (minikube, kind, etc.)
+
+# Reduce resource requests/limits for local dev
+zookeeper:
+  resources:
+    requests:
+      cpu: 50m
+      memory: 128Mi
+    limits:
+      cpu: 200m
+      memory: 256Mi
+
+kafka:
+  persistence:
+    size: 5Gi  # Smaller size for dev
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: 500m
+      memory: 1Gi
+
+redis:
+  persistence:
+    size: 1Gi  # Smaller size for dev
+  resources:
+    requests:
+      cpu: 25m
+      memory: 32Mi
+    limits:
+      cpu: 100m
+      memory: 128Mi
+
+# PostgreSQL layer resources for dev
+layers:
+  l1:
+    db:
+      persistence:
+        size: 2Gi
+    resources:
+      requests:
+        cpu: 50m
+        memory: 128Mi
+      limits:
+        cpu: 200m
+        memory: 256Mi
+
+  l2:
+    db:
+      persistence:
+        size: 2Gi
+    resources:
+      requests:
+        cpu: 50m
+        memory: 128Mi
+      limits:
+        cpu: 200m
+        memory: 256Mi
+
+  l3:
+    db:
+      persistence:
+        size: 5Gi
+    resources:
+      requests:
+        cpu: 75m
+        memory: 192Mi
+      limits:
+        cpu: 300m
+        memory: 384Mi
+
+  l4:
+    db:
+      persistence:
+        size: 2Gi
+    resources:
+      requests:
+        cpu: 50m
+        memory: 128Mi
+      limits:
+        cpu: 200m
+        memory: 256Mi
+
+  l5:
+    db:
+      persistence:
+        size: 2Gi
+    resources:
+      requests:
+        cpu: 50m
+        memory: 128Mi
+      limits:
+        cpu: 200m
+        memory: 256Mi
+
+  l6:
+    db:
+      persistence:
+        size: 2Gi
+    resources:
+      requests:
+        cpu: 50m
+        memory: 128Mi
+      limits:
+        cpu: 200m
+        memory: 256Mi
+
+# App replicas for dev (single replicas)
+app:
+  replicas: 1
+
+gateway:
+  replicas: 1
+  resources:
+    requests:
+      cpu: 50m
+      memory: 128Mi
+    limits:
+      cpu: 200m
+      memory: 256Mi
+  ingress:
+    hostname: tcl.local  # Use /etc/hosts entry or port-forward for dev
+    tls: false
+
+adminDashboard:
+  replicas: 1
+  resources:
+    requests:
+      cpu: 10m
+      memory: 16Mi
+    limits:
+      cpu: 50m
+      memory: 32Mi
+  ingress:
+    hostname: tcl-admin.local  # Use /etc/hosts entry or port-forward for dev
+    tls: false

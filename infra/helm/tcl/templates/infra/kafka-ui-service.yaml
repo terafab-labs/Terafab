@@ -1,0 +1,19 @@
+{{- if .Values.kafkaUI.enabled }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: kafka-ui
+  namespace: {{ .Values.global.namespace }}
+  labels:
+    {{- include "tcl.labels" . | nindent 4 }}
+    component: kafka-ui
+spec:
+  type: ClusterIP
+  selector:
+    {{- include "tcl.infraSelectorLabels" (dict "context" . "component" "kafka-ui") | nindent 4 }}
+  ports:
+  - name: http
+    port: {{ .Values.kafkaUI.port }}
+    targetPort: http
+    protocol: TCP
+{{- end }}

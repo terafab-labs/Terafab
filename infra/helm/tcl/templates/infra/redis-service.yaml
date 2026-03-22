@@ -1,0 +1,20 @@
+{{- if .Values.redis.enabled }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: redis
+  namespace: {{ .Values.global.namespace }}
+  labels:
+    {{- include "tcl.labels" . | nindent 4 }}
+    component: redis
+spec:
+  type: ClusterIP
+  clusterIP: None  # Headless service for StatefulSet
+  selector:
+    {{- include "tcl.infraSelectorLabels" (dict "context" . "component" "redis") | nindent 4 }}
+  ports:
+  - name: redis
+    port: {{ .Values.redis.port }}
+    targetPort: redis
+    protocol: TCP
+{{- end }}

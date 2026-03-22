@@ -1,0 +1,79 @@
+{{- range $layerKey, $layer := .Values.layers }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "tcl.fullname" $ }}-{{ $layer.name }}
+  namespace: {{ $.Values.global.namespace }}
+  labels:
+    {{- include "tcl.labels" $ | nindent 4 }}
+    component: layer-service
+    layer: {{ $layerKey }}
+    layer-name: {{ $layer.name }}
+spec:
+  replicas: {{ $.Values.app.replicas }}
+  selector:
+    matchLabels:
+      {{- include "tcl.layerSelectorLabels" (dict "context" $ "layerKey" $layerKey) | nindent 6 }}
+      component: layer-service
+  template:
+    metadata:
+      labels:
+        {{- include "tcl.layerSelectorLabels" (dict "context" $ "layerKey" $layerKey) | nindent 8 }}
+        component: layer-service
+    spec:
+      {{- if $.Values.global.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml $.Values.global.imagePullSecrets | nindent 8 }}
+      {{- end }}
+      serviceAccountName: {{ include "tcl.serviceAccountName" $ }}
+      initContainers:
+      # Wait for PostgreSQL to be ready
+      - name: wait-for-postgres
+        image: busybox:1.28
+        command: ['sh', '-c', 'until nc -z postgres-{{ $layerKey }}:5432; do echo waiting for postgres-{{ $layerKey }}; sleep 1; done']
+      # Wait for Kafka to be ready
+      - name: wait-for-kafka
+        image: busybox:1.28
+        command: ['sh', '-c', 'until nc -z kafka:{{ $.Values.kafka.internalPort }}; do echo waiting for kafka; sleep 1; done']
+      containers:
+      - name: {{ $layer.name }}
+        {{- if $.Values.app.image.registry }}
+        image: {{ $.Values.app.image.registry }}/tcl-{{ $layer.name }}:{{ $.Values.app.image.tag }}
+        {{- else }}
+        image: tcl-{{ $layer.name }}:{{ $.Values.app.image.tag }}
+        {{- end }}
+        imagePullPolicy: {{ $.Values.app.image.pullPolicy }}
+        ports:
+        - name: http
+          containerPort: {{ $layer.port }}
+          protocol: TCP
+        envFrom:
+        - configMapRef:
+            name: {{ include "tcl.fullname" $ }}-{{ $layer.name }}-config
+        - secretRef:
+            name: tcl-db-{{ $layerKey }}
+        env:
+        - name: PORT
+          value: {{ $layer.port | quote }}
+        - name: KAFKA_CLIENT_ID
+          value: tcl-{{ $layer.name }}
+        livenessProbe:
+          httpGet:
+            path: /health
+            port: http
+          initialDelaySeconds: {{ $.Values.layerCommon.livenessProbe.initialDelaySeconds }}
+          periodSeconds: {{ $.Values.layerCommon.livenessProbe.periodSeconds }}
+          timeoutSeconds: {{ $.Values.layerCommon.livenessProbe.timeoutSeconds }}
+          failureThreshold: {{ $.Values.layerCommon.livenessProbe.failureThreshold }}
+        readinessProbe:
+          httpGet:
+            path: /health
+            port: http
+          initialDelaySeconds: {{ $.Values.layerCommon.readinessProbe.initialDelaySeconds }}
+          periodSeconds: {{ $.Values.layerCommon.readinessProbe.periodSeconds }}
+          timeoutSeconds: {{ $.Values.layerCommon.readinessProbe.timeoutSeconds }}
+          failureThreshold: {{ $.Values.layerCommon.readinessProbe.failureThreshold }}
+        resources:
+          {{- toYaml $layer.resources | nindent 10 }}
+{{- end }}

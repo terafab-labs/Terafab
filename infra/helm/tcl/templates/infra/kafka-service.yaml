@@ -1,0 +1,24 @@
+{{- if .Values.kafka.enabled }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: kafka
+  namespace: {{ .Values.global.namespace }}
+  labels:
+    {{- include "tcl.labels" . | nindent 4 }}
+    component: kafka
+spec:
+  type: ClusterIP
+  clusterIP: None  # Headless service for StatefulSet
+  selector:
+    {{- include "tcl.infraSelectorLabels" (dict "context" . "component" "kafka") | nindent 4 }}
+  ports:
+  - name: internal
+    port: {{ .Values.kafka.internalPort }}
+    targetPort: internal
+    protocol: TCP
+  - name: external
+    port: {{ .Values.kafka.externalPort }}
+    targetPort: external
+    protocol: TCP
+{{- end }}

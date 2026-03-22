@@ -1,0 +1,15 @@
+apiVersion: v2
+name: tcl
+description: TeraFab Coordination Layer (TCL) — unified Kubernetes deployment for all 8 services
+type: application
+version: 0.1.0
+appVersion: latest
+keywords:
+  - terafab
+  - semiconductor
+  - coordination
+  - kafka
+  - postgresql
+home: https://github.com/terafab/tcl
+maintainers:
+  - name: Terafab Team

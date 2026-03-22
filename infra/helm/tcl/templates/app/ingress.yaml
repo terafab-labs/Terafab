@@ -1,0 +1,60 @@
+{{- if or .Values.gateway.ingress.enabled .Values.adminDashboard.ingress.enabled }}
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ include "tcl.fullname" . }}
+  namespace: {{ .Values.global.namespace }}
+  labels:
+    {{- include "tcl.labels" . | nindent 4 }}
+  {{- if or .Values.gateway.ingress.annotations .Values.adminDashboard.ingress.annotations }}
+  annotations:
+    {{- if .Values.gateway.ingress.annotations }}
+    {{- toYaml .Values.gateway.ingress.annotations | nindent 4 }}
+    {{- end }}
+    {{- if .Values.adminDashboard.ingress.annotations }}
+    {{- toYaml .Values.adminDashboard.ingress.annotations | nindent 4 }}
+    {{- end }}
+  {{- end }}
+spec:
+  {{- if or .Values.gateway.ingress.className .Values.adminDashboard.ingress.className }}
+  ingressClassName: {{ .Values.gateway.ingress.className | default .Values.adminDashboard.ingress.className }}
+  {{- end }}
+  rules:
+  {{- if .Values.gateway.ingress.enabled }}
+  - host: {{ .Values.gateway.ingress.hostname }}
+    http:
+      paths:
+      - path: {{ .Values.gateway.ingress.path }}
+        pathType: {{ .Values.gateway.ingress.pathType }}
+        backend:
+          service:
+            name: gateway
+            port:
+              number: {{ .Values.gateway.port }}
+  {{- end }}
+  {{- if .Values.adminDashboard.ingress.enabled }}
+  - host: {{ .Values.adminDashboard.ingress.hostname }}
+    http:
+      paths:
+      - path: {{ .Values.adminDashboard.ingress.path }}
+        pathType: {{ .Values.adminDashboard.ingress.pathType }}
+        backend:
+          service:
+            name: admin-dashboard
+            port:
+              number: 80
+  {{- end }}
+  {{- if or .Values.gateway.ingress.tls .Values.adminDashboard.ingress.tls }}
+  tls:
+  {{- if and .Values.gateway.ingress.tls .Values.gateway.ingress.tlsSecretName }}
+  - hosts:
+    - {{ .Values.gateway.ingress.hostname }}
+    secretName: {{ .Values.gateway.ingress.tlsSecretName }}
+  {{- end }}
+  {{- if and .Values.adminDashboard.ingress.tls .Values.adminDashboard.ingress.tlsSecretName }}
+  - hosts:
+    - {{ .Values.adminDashboard.ingress.hostname }}
+    secretName: {{ .Values.adminDashboard.ingress.tlsSecretName }}
+  {{- end }}
+  {{- end }}
+{{- end }}

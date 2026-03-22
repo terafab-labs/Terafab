@@ -1,0 +1,88 @@
+{{- if .Values.kafka.enabled }}
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ include "tcl.fullname" . }}-kafka
+  namespace: {{ .Values.global.namespace }}
+  labels:
+    {{- include "tcl.labels" . | nindent 4 }}
+    component: kafka
+spec:
+  serviceName: {{ include "tcl.fullname" . }}-kafka
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "tcl.infraSelectorLabels" (dict "context" . "component" "kafka") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "tcl.infraSelectorLabels" (dict "context" . "component" "kafka") | nindent 8 }}
+    spec:
+      {{- if .Values.global.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml .Values.global.imagePullSecrets | nindent 8 }}
+      {{- end }}
+      serviceAccountName: {{ include "tcl.serviceAccountName" . }}
+      initContainers:
+      - name: wait-for-zookeeper
+        image: busybox:1.28
+        command: ['sh', '-c', 'until nc -z zookeeper:{{ .Values.zookeeper.port }}; do echo waiting for zookeeper; sleep 1; done']
+      containers:
+      - name: kafka
+        image: {{ .Values.kafka.image.repository }}:{{ .Values.kafka.image.tag }}
+        imagePullPolicy: {{ .Values.kafka.image.pullPolicy }}
+        ports:
+        - name: internal
+          containerPort: {{ .Values.kafka.internalPort }}
+          protocol: TCP
+        - name: external
+          containerPort: {{ .Values.kafka.externalPort }}
+          protocol: TCP
+        env:
+        - name: KAFKA_BROKER_ID
+          value: {{ .Values.kafka.brokerId | quote }}
+        - name: KAFKA_ZOOKEEPER_CONNECT
+          value: zookeeper:{{ .Values.zookeeper.port }}
+        - name: KAFKA_ADVERTISED_LISTENERS
+          value: PLAINTEXT://kafka:{{ .Values.kafka.internalPort }},PLAINTEXT_HOST://{{ .Values.kafka.externalHostname }}:{{ .Values.kafka.externalPort }}
+        - name: KAFKA_LISTENER_SECURITY_PROTOCOL_MAP
+          value: PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT
+        - name: KAFKA_INTER_BROKER_LISTENER_NAME
+          value: PLAINTEXT
+        - name: KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR
+          value: {{ .Values.kafka.replicationFactor | quote }}
+        - name: KAFKA_AUTO_CREATE_TOPICS_ENABLE
+          value: {{ .Values.kafka.autoCreateTopics | quote }}
+        - name: KAFKA_LOG_RETENTION_HOURS
+          value: {{ .Values.kafka.logRetentionHours | quote }}
+        livenessProbe:
+          tcpSocket:
+            port: internal
+          initialDelaySeconds: 30
+          periodSeconds: 10
+        readinessProbe:
+          tcpSocket:
+            port: internal
+          initialDelaySeconds: 15
+          periodSeconds: 5
+        resources:
+          {{- toYaml .Values.kafka.resources | nindent 10 }}
+        volumeMounts:
+        - name: data
+          mountPath: /var/lib/kafka/data
+  volumeClaimTemplates:
+  {{- if .Values.kafka.persistence.enabled }}
+  - metadata:
+      name: data
+    spec:
+      accessModes: [ "ReadWriteOnce" ]
+      {{- if .Values.kafka.persistence.storageClass }}
+      storageClassName: {{ .Values.kafka.persistence.storageClass }}
+      {{- else if .Values.global.storageClass }}
+      storageClassName: {{ .Values.global.storageClass }}
+      {{- end }}
+      resources:
+        requests:
+          storage: {{ .Values.kafka.persistence.size }}
+  {{- end }}
+{{- end }}

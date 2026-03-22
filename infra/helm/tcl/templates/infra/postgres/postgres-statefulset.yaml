@@ -1,0 +1,99 @@
+{{- range $layerKey, $layer := .Values.layers }}
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ include "tcl.fullname" $ }}-postgres-{{ $layerKey }}
+  namespace: {{ $.Values.global.namespace }}
+  labels:
+    {{- include "tcl.labels" $ | nindent 4 }}
+    component: postgres
+    layer: {{ $layerKey }}
+spec:
+  serviceName: {{ include "tcl.fullname" $ }}-postgres-{{ $layerKey }}
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "tcl.layerSelectorLabels" (dict "context" $ "layerKey" $layerKey) | nindent 6 }}
+      component: postgres
+  template:
+    metadata:
+      labels:
+        {{- include "tcl.layerSelectorLabels" (dict "context" $ "layerKey" $layerKey) | nindent 8 }}
+        component: postgres
+    spec:
+      {{- if $.Values.global.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml $.Values.global.imagePullSecrets | nindent 8 }}
+      {{- end }}
+      serviceAccountName: {{ include "tcl.serviceAccountName" $ }}
+      containers:
+      - name: postgres
+        {{- if $layer.db.timescale }}
+        image: timescale/timescaledb:latest-pg16
+        {{- else }}
+        image: postgres:16-alpine
+        {{- end }}
+        imagePullPolicy: IfNotPresent
+        ports:
+        - name: postgres
+          containerPort: 5432
+          protocol: TCP
+        env:
+        - name: POSTGRES_USER
+          valueFrom:
+            secretKeyRef:
+              name: tcl-db-{{ $layerKey }}
+              key: POSTGRES_USER
+        - name: POSTGRES_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: tcl-db-{{ $layerKey }}
+              key: POSTGRES_PASSWORD
+        - name: POSTGRES_DB
+          value: {{ $layer.db.name | quote }}
+        {{- if $layer.db.timescale }}
+        - name: POSTGRES_INITDB_ARGS
+          value: "-c shared_preload_libraries=timescaledb"
+        {{- end }}
+        livenessProbe:
+          exec:
+            command:
+            - /bin/sh
+            - -c
+            - pg_isready -U {{ $.Values.secrets.dbUser }} -d {{ $layer.db.name }}
+          initialDelaySeconds: 30
+          periodSeconds: 10
+          timeoutSeconds: 5
+        readinessProbe:
+          exec:
+            command:
+            - /bin/sh
+            - -c
+            - pg_isready -U {{ $.Values.secrets.dbUser }} -d {{ $layer.db.name }}
+          initialDelaySeconds: 5
+          periodSeconds: 5
+          timeoutSeconds: 3
+          failureThreshold: 6
+        resources:
+          {{- toYaml $layer.resources | nindent 10 }}
+        volumeMounts:
+        - name: data
+          mountPath: /var/lib/postgresql/data
+          subPath: postgres
+  volumeClaimTemplates:
+  {{- if $layer.db.persistence.enabled }}
+  - metadata:
+      name: data
+    spec:
+      accessModes: [ "ReadWriteOnce" ]
+      {{- if $layer.db.persistence.storageClass }}
+      storageClassName: {{ $layer.db.persistence.storageClass }}
+      {{- else if $.Values.global.storageClass }}
+      storageClassName: {{ $.Values.global.storageClass }}
+      {{- end }}
+      resources:
+        requests:
+          storage: {{ $layer.db.persistence.size }}
+  {{- end }}
+{{- end }}

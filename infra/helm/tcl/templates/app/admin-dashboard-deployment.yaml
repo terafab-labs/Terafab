@@ -1,0 +1,66 @@
+{{- if .Values.adminDashboard.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "tcl.fullname" . }}-admin-dashboard
+  namespace: {{ .Values.global.namespace }}
+  labels:
+    {{- include "tcl.labels" . | nindent 4 }}
+    component: admin-dashboard
+spec:
+  replicas: {{ .Values.adminDashboard.replicas }}
+  selector:
+    matchLabels:
+      {{- include "tcl.infraSelectorLabels" (dict "context" . "component" "admin-dashboard") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "tcl.infraSelectorLabels" (dict "context" . "component" "admin-dashboard") | nindent 8 }}
+    spec:
+      {{- if .Values.global.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml .Values.global.imagePullSecrets | nindent 8 }}
+      {{- end }}
+      serviceAccountName: {{ include "tcl.serviceAccountName" . }}
+      containers:
+      - name: admin-dashboard
+        {{- if .Values.app.image.registry }}
+        image: {{ .Values.app.image.registry }}/{{ .Values.adminDashboard.image.name }}:{{ .Values.app.image.tag }}
+        {{- else }}
+        image: {{ .Values.adminDashboard.image.name }}:{{ .Values.app.image.tag }}
+        {{- end }}
+        imagePullPolicy: {{ .Values.app.image.pullPolicy }}
+        ports:
+        - name: http
+          containerPort: {{ .Values.adminDashboard.port }}
+          protocol: TCP
+        livenessProbe:
+          httpGet:
+            path: /
+            port: http
+          initialDelaySeconds: {{ .Values.adminDashboard.livenessProbe.initialDelaySeconds }}
+          periodSeconds: {{ .Values.adminDashboard.livenessProbe.periodSeconds }}
+          timeoutSeconds: {{ .Values.adminDashboard.livenessProbe.timeoutSeconds }}
+          failureThreshold: {{ .Values.adminDashboard.livenessProbe.failureThreshold }}
+        readinessProbe:
+          httpGet:
+            path: /
+            port: http
+          initialDelaySeconds: {{ .Values.adminDashboard.readinessProbe.initialDelaySeconds }}
+          periodSeconds: {{ .Values.adminDashboard.readinessProbe.periodSeconds }}
+          timeoutSeconds: {{ .Values.adminDashboard.readinessProbe.timeoutSeconds }}
+          failureThreshold: {{ .Values.adminDashboard.readinessProbe.failureThreshold }}
+        resources:
+          {{- toYaml .Values.adminDashboard.resources | nindent 10 }}
+        {{- if .Values.adminDashboard.nginxConfig }}
+        volumeMounts:
+        - name: nginx-config
+          mountPath: /etc/nginx/conf.d
+        {{- end }}
+      {{- if .Values.adminDashboard.nginxConfig }}
+      volumes:
+      - name: nginx-config
+        configMap:
+          name: {{ include "tcl.fullname" . }}-admin-dashboard-nginx
+      {{- end }}
+{{- end }}

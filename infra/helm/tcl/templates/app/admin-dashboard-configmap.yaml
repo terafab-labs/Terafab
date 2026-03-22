@@ -1,0 +1,12 @@
+{{- if and .Values.adminDashboard.enabled .Values.adminDashboard.nginxConfig }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "tcl.fullname" . }}-admin-dashboard-nginx
+  namespace: {{ .Values.global.namespace }}
+  labels:
+    {{- include "tcl.labels" . | nindent 4 }}
+    component: admin-dashboard
+data:
+  default.conf: {{ .Values.adminDashboard.nginxConfig | quote }}
+{{- end }}

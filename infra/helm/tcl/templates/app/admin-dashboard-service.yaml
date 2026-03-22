@@ -1,0 +1,19 @@
+{{- if .Values.adminDashboard.enabled }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: admin-dashboard
+  namespace: {{ .Values.global.namespace }}
+  labels:
+    {{- include "tcl.labels" . | nindent 4 }}
+    component: admin-dashboard
+spec:
+  type: ClusterIP
+  selector:
+    {{- include "tcl.infraSelectorLabels" (dict "context" . "component" "admin-dashboard") | nindent 4 }}
+  ports:
+  - name: http
+    port: 80
+    targetPort: http
+    protocol: TCP
+{{- end }}

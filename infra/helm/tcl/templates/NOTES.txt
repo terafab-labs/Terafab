@@ -1,0 +1,60 @@
+1. Get the TCL Gateway URL by running these commands:
+{{- if .Values.gateway.ingress.enabled }}
+  echo "Gateway URL: http://{{ .Values.gateway.ingress.hostname }}"
+{{- else }}
+  export GATEWAY_POD=$(kubectl get pods -n {{ .Values.global.namespace }} -l app.kubernetes.io/name=tcl,component=gateway -o jsonpath='{.items[0].metadata.name}')
+  kubectl port-forward -n {{ .Values.global.namespace }} $GATEWAY_POD 4000:4000
+  echo "Gateway URL: http://localhost:4000"
+{{- end }}
+
+2. GraphQL Endpoint:
+{{- if .Values.gateway.ingress.enabled }}
+  http://{{ .Values.gateway.ingress.hostname }}/graphql
+{{- else }}
+  http://localhost:4000/graphql
+{{- end }}
+
+3. Get the Admin Dashboard URL:
+{{- if .Values.adminDashboard.ingress.enabled }}
+  echo "Dashboard URL: http://{{ .Values.adminDashboard.ingress.hostname }}"
+{{- else }}
+  export DASHBOARD_POD=$(kubectl get pods -n {{ .Values.global.namespace }} -l app.kubernetes.io/name=tcl,component=admin-dashboard -o jsonpath='{.items[0].metadata.name}')
+  kubectl port-forward -n {{ .Values.global.namespace }} $DASHBOARD_POD 5173:80
+  echo "Dashboard URL: http://localhost:5173"
+{{- end }}
+
+4. Kafka UI (optional):
+{{- if .Values.kafkaUI.enabled }}
+  export KAFKA_UI_POD=$(kubectl get pods -n {{ .Values.global.namespace }} -l app.kubernetes.io/name=tcl,component=kafka-ui -o jsonpath='{.items[0].metadata.name}')
+  kubectl port-forward -n {{ .Values.global.namespace }} $KAFKA_UI_POD 8080:8080
+  echo "Kafka UI: http://localhost:8080"
+{{- end }}
+
+5. Check service status:
+  kubectl get pods -n {{ .Values.global.namespace }}
+  kubectl get svc -n {{ .Values.global.namespace }}
+
+6. View logs for a specific service:
+  kubectl logs -n {{ .Values.global.namespace }} -l layer=l1 -f
+  kubectl logs -n {{ .Values.global.namespace }} -l component=gateway -f
+
+7. Verify health endpoints:
+  kubectl exec -n {{ .Values.global.namespace }} -it <pod-name> -- curl http://localhost:<port>/health
+
+TCL Deployed Services:
+  • Gateway (GraphQL supergraph) .......... :4000
+  • L1 Infrastructure ................... :4001
+  • L2 Design & Architecture ............ :4002
+  • L3 Core Fabrication ................. :4003
+  • L4 Advanced Packaging ............... :4004
+  • L5 Testing & Qualification .......... :4005
+  • L6 Product Ecosystem ................ :4006
+
+Infrastructure Components:
+  • Zookeeper ........................... :2181
+  • Kafka (internal) .................... :29092
+  • Kafka (external) .................... :9092
+  • Redis .............................. :6379
+  • Kafka UI (if enabled) ............... :8080
+
+For more information, visit: https://github.com/terafab/tcl
