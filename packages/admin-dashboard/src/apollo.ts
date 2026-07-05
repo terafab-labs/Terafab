@@ -19,7 +19,7 @@ const wsLink = new GraphQLWsLink(
     url: WS_ENDPOINT,
     retryAttempts: 5,
     shouldRetry: () => true,
-    keepalive: 30_000,
+    keepAlive: 30_000,
   })
 );
 

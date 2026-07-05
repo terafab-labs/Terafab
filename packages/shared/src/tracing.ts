@@ -9,25 +9,22 @@ import {
   SpanExporter,
 } from "@opentelemetry/sdk-trace-node";
 import {
-  W3CTraceContextPropagator,
-  W3CTraceStatePropagator,
-} from "@opentelemetry/core";
-import {
   CompositePropagator,
-  defaultTextMapGetter,
-  defaultTextMapSetter,
+  W3CTraceContextPropagator,
 } from "@opentelemetry/core";
 import { Resource } from "@opentelemetry/resources";
 import {
   SemanticResourceAttributes,
-  TelemetrySDKLanguageValues,
+  TelemetrySdkLanguageValues,
 } from "@opentelemetry/semantic-conventions";
 import {
+  Attributes,
   context as otelContext,
   trace as otelTrace,
   Context,
   Span,
   SpanStatusCode,
+  defaultTextMapSetter,
 } from "@opentelemetry/api";
 
 // ─── Globals ────────────────────────────────────────────────────────────
@@ -69,7 +66,7 @@ export async function initTracing(serviceName: string): Promise<void> {
       [SemanticResourceAttributes.SERVICE_NAME]: serviceName,
       [SemanticResourceAttributes.SERVICE_VERSION]: process.env.VERSION || "1.0.0",
       [SemanticResourceAttributes.TELEMETRY_SDK_LANGUAGE]:
-        TelemetrySDKLanguageValues.NODEJS,
+        TelemetrySdkLanguageValues.NODEJS,
     })
   );
 
@@ -90,10 +87,7 @@ export async function initTracing(serviceName: string): Promise<void> {
 
   // Create propagator
   _propagator = new CompositePropagator({
-    propagators: [
-      new W3CTraceContextPropagator(),
-      new W3CTraceStatePropagator(),
-    ],
+    propagators: [new W3CTraceContextPropagator()],
   });
 
   console.log(`[tracing] Initialized for service: ${serviceName}`);
@@ -163,7 +157,7 @@ export function recordSpanError(span: Span, error: Error): void {
 
 export function createChildSpan(
   name: string,
-  attributes?: Record<string, unknown>
+  attributes?: Attributes
 ) {
   const span = tracer().startSpan(name);
   if (attributes) {
