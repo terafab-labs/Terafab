@@ -1,7 +1,7 @@
 import { useSubscription } from "@apollo/client";
 import { gql } from "@apollo/client";
 import StatusBadge from "../components/StatusBadge";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 const EQUIPMENT_ALERTS_SUBSCRIPTION = gql`
   subscription OnEquipmentAlerts($severity: AlertSeverity) {
@@ -32,7 +32,7 @@ export default function Infrastructure() {
   >([]);
 
   // Add incoming alerts to the list
-  React.useEffect(() => {
+  useEffect(() => {
     if (data?.equipmentAlerts) {
       setAlerts((prev) => [
         {

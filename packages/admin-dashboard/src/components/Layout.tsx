@@ -1,5 +1,5 @@
 import { Link, useLocation } from "react-router-dom";
-import { LayoutGrid, Zap, Layers, Cpu, Package, Beaker, Truck, Settings } from "lucide-react";
+import { LayoutGrid, Zap, Layers, Cpu, Package, Beaker, Truck } from "lucide-react";
 
 interface LayoutProps {
   children: React.ReactNode;

@@ -2,7 +2,7 @@ import { useQuery, useSubscription } from "@apollo/client";
 import { gql } from "@apollo/client";
 import LayerHealthCard from "../components/LayerHealthCard";
 import MetricCard from "../components/MetricCard";
-import { AlertTriangle, TrendingUp } from "lucide-react";
+import { AlertTriangle } from "lucide-react";
 
 const LAYER_HEALTH_QUERY = gql`
   query LayerHealth {

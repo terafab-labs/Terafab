@@ -3,6 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "description": "TeraFab Coordination Layer (TCL) — Integration platform connecting all 6 Terafab layers",
+  "packageManager": "npm@11.4.2",
   "workspaces": [
     "packages/*"
   ],

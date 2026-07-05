@@ -1,5 +1,4 @@
 import StatusBadge from "./StatusBadge";
-import MetricCard from "./MetricCard";
 import { Activity, AlertTriangle } from "lucide-react";
 
 interface LayerHealth {
